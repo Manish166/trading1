@@ -1,3 +1,4 @@
+import { type ConnectionState, type ConnectionStatus } from '../core/connection';
 import { createStoreFactory } from './utils'; // Points to your custom DevTools factory wrapper
 
 export interface TradeTick {
@@ -8,7 +9,9 @@ export interface TradeTick {
     timestamp: number; // Trade time (rawData.T)
 }
 
-interface MarketState {
+export interface MarketState {
+    connectionStatus: ConnectionStatus;
+    webSocketConnectionError: string | null,
     // 1. Array of tracking tokens currently active in the user session
     watchedSymbols: string[];
 
@@ -18,13 +21,16 @@ interface MarketState {
     // 3. High-velocity multiplex routing action 
     setRawTick: (symbol: string, tick: TradeTick) => void;
 
-    // 4. Watchlist modification actions
+    // 4. Connection status + watchlist modification actions
+    setConnectionState: (next: ConnectionState) => void;
     addWatchedSymbol: (symbol: string) => void;
     removeWatchedSymbol: (symbol: string) => void;
 }
 
 // Create the typed Zustand store instance using your production utility wrapper
 export const useMarketStore = createStoreFactory<MarketState>((set) => ({
+    connectionStatus: 'connecting',
+    webSocketConnectionError: null,
     // Initial starting baseline portfolio metrics
     watchedSymbols: ['BTCUSDT', 'ETHUSDT', 'BNBUSDT'],
     latestTicks: {},
@@ -52,6 +58,9 @@ export const useMarketStore = createStoreFactory<MarketState>((set) => ({
         currentTicks[upperSymbol].timestamp = tick.timestamp; // Chan
     },
 
+    // One atomic transition keeps status and error consistent in every render.
+    setConnectionState: ({ status, error }) => set({ connectionStatus: status, webSocketConnectionError: error }),
+
     // Push new symbols safely into the tracking collection array without duplicates
     addWatchedSymbol: (symbol): void =>
         set((state) => {
@@ -75,3 +84,6 @@ export const useMarketStore = createStoreFactory<MarketState>((set) => ({
             };
         }),
 }));
+
+// The isConnected flag lives on as a derived selector rather than a second stored boolean.
+export const selectIsConnected = (state: MarketState): boolean => state.connectionStatus === 'open';

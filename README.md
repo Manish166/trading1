@@ -54,6 +54,7 @@ See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rule
 
 4. Defensive Async Programming
 
-• The Problem: When users log out or switch pages, pending background connection steps can cause unmounted update crashes.
-• The Solution: We embedded the local isCurrentEffect closure flag as a lifecycle kill switch, protecting against race conditions and phantom background reconnection loops.
-• Exponential Backoff: The connection loop safely scales its retry pacing delays (e.g., 2s, 4s, 8s) if the client device completely loses network access.
+• The Problem: When the app is torn down or reloaded, a pending reconnect timer can resurrect a socket and publish state after shutdown.
+• The Solution: MarketDataService tracks an intentional-close flag; AppServices.teardown() disconnects the engine, clears pending timers, and detaches onclose so no retry is scheduled.
+• Connection Status: The transport publishes connecting/open/reconnecting/closed transitions through a single callback wired in AppServices into the Zustand store. The UI derives isConnected from that status instead of owning a second local flag.
+• Exponential Backoff: The connection loop safely scales its retry pacing delays (2s → 30s) if the client device completely loses network access.

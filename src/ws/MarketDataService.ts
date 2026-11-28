@@ -1,7 +1,9 @@
+import { type ConnectionState } from '../core/connection';
 import { type TradeTick } from '@store/useMarketStore';
 
 export interface WebSocketConfig {
     streamUrl: string;
+    onConnectionStateChange?: (state: ConnectionState) => void;
 }
 
 export class MarketDataService {
@@ -16,6 +18,11 @@ export class MarketDataService {
     private readonly maxDelay = 30000;
     private currentDelay = 2000;
 
+    // Connection state is owned here (transport) and published to whoever is listening.
+    private connectionState: ConnectionState = { status: 'connecting', error: null };
+    private hasReportedConnectionState = false;
+    private isIntentionalClose = false;
+
     // Simple temporary callback hook to inspect the raw data packets
     public onRawTick?: (symbol: string, tick: TradeTick) => void;
 
@@ -23,8 +30,22 @@ export class MarketDataService {
         this.config = config;
     }
 
+    private reportConnectionState(patch: Partial<ConnectionState>): void {
+        this.connectionState = { ...this.connectionState, ...patch };
+        this.config.onConnectionStateChange?.({ ...this.connectionState });
+    }
+
     public connect(): void {
         if (this.ws) return;
+        this.isIntentionalClose = false;
+
+        // Initial boot (or a fresh start after teardown) starts as "connecting".
+        // A retry keeps its "reconnecting" status until the socket actually opens.
+        if (!this.hasReportedConnectionState || this.connectionState.status === 'closed') {
+            this.reportConnectionState({ status: 'connecting', error: null });
+        }
+        this.hasReportedConnectionState = true;
+
         console.log(`🌐 Connecting to: ${this.config.streamUrl}`);
         this.ws = new WebSocket(this.config.streamUrl);
 
@@ -38,13 +59,23 @@ export class MarketDataService {
     private handleOpen(): void {
         console.log('⚡ WebSocket Transport Tunnel Established.');
         this.currentDelay = this.initialDelay; // Reset connection backoff delay
+        this.reportConnectionState({ status: 'open', error: null });
         this.resubscribeActiveChannels();
     }
 
     private handleMessage(event: MessageEvent): void {
         try {
             const envelope = JSON.parse(event.data);
-            // Filter out incoming server confirmations or warnings
+
+            // Server warnings/errors must not be swallowed by the tick filter below.
+            if (envelope.code !== undefined || envelope.error !== undefined || envelope.msg !== undefined) {
+                const detail = envelope.msg ?? envelope.error ?? envelope.code;
+                console.warn('Binance Warning:', detail);
+                this.reportConnectionState({ error: `Server Warning: ${detail}` });
+                return;
+            }
+
+            // Filter out incoming server confirmations
             if (!envelope.data || !envelope.stream) return;
 
             const incomingSymbol = envelope.stream.split('@')[0].toUpperCase();
@@ -66,11 +97,21 @@ export class MarketDataService {
             console.error('Error parsing incoming network packet:', e);
         }
     }
+
     private handleError(error: Event): void {
         console.error('WebSocket transport layer error event detected:', error);
+        this.reportConnectionState({ error: 'Network connection error.' });
     }
+
     private handleClose(): void {
         this.ws = null;
+
+        if (this.isIntentionalClose) {
+            this.reportConnectionState({ status: 'closed', error: null });
+            return;
+        }
+
+        this.reportConnectionState({ status: 'reconnecting', error: 'Disconnected. Retrying...' });
         console.warn(`WebSocket disconnected. Retrying in ${this.currentDelay}ms...`);
         this.reconnectTimeout = setTimeout(() => {
             this.currentDelay = Math.min(this.currentDelay * 2, this.maxDelay);
@@ -79,8 +120,8 @@ export class MarketDataService {
     }
 
     /**
-   * Updates streaming subscriptions dynamically on the fly
-   */
+     * Updates streaming subscriptions dynamically on the fly
+     */
     public updateWatchedSymbols(symbols: string[]): void {
         const nextStreams = symbols.map(s => s.toLowerCase());
 
@@ -110,7 +151,6 @@ export class MarketDataService {
         }
 
         this.activeStreams = new Set(nextStreams);
-
     }
 
     private resubscribeActiveChannels(): void {
@@ -133,15 +173,20 @@ export class MarketDataService {
     }
 
     /**
-   * Explicitly closes connections and tears down memory timeouts
-   */
+     * Explicitly closes connections and tears down memory timeouts
+     */
     public disconnect(): void {
-        if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
+        if (this.reconnectTimeout) {
+            clearTimeout(this.reconnectTimeout);
+            this.reconnectTimeout = null;
+        }
+        this.isIntentionalClose = true;
         if (this.ws) {
             this.ws.onclose = null; // Detach hook to prevent trigger reconnect loop loops
             this.ws.close();
             this.ws = null;
         }
+        this.reportConnectionState({ status: 'closed', error: null });
         console.log('🛑 WebSocket connection terminated cleanly.');
     }
 }

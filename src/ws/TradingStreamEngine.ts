@@ -41,9 +41,9 @@ export class TradingStreamEngine {
         this.rawTickStream$ = this.tickInbound$.pipe(share());
         this.rawOrderBookStream$ = this.orderBookInbound$.pipe(share());
 
-        // 2. Build the pre-throttled view stream right at the engine level
+        // 2. Pre-throttled view used by UI ticker cards (500ms sampling window)
         this.throttledTickStream$ = this.rawTickStream$.pipe(
-            sampleTime(500), // Smooth 150ms window perfectly balanced for human eyes
+            sampleTime(500),
             share()
         );
 

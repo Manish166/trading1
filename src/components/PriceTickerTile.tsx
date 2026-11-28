@@ -1,7 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import { getStreamEngine } from '../core/AppContainer';
+import { getStreamEngine } from '../core/AppServices';
+import { useMarketStore } from '@store/useMarketStore';
+import { CONNECTION_STATUS_VIEW } from './connectionStatusView';
 
 export function PriceTickerTile({ symbol }: { symbol: string }): React.JSX.Element {
+    const connectionStatus = useMarketStore((state) => state.connectionStatus);
+    const { dot } = CONNECTION_STATUS_VIEW[connectionStatus];
     const containerRef = useRef<HTMLDivElement>(null);
     const textRef = useRef<HTMLParagraphElement>(null);
     const overlayARef = useRef<HTMLDivElement>(null);
@@ -35,9 +39,7 @@ export function PriceTickerTile({ symbol }: { symbol: string }): React.JSX.Eleme
                         : overlayBRef.current;
 
                 const activeOverlay =
-                    flashLayer === 'a'
-                        ? overlayARef.current
-                        : overlayBRef.current;
+                    flashLayer === 'a' ? overlayARef.current : overlayBRef.current;
 
                 previousOverlay?.classList.remove('active');
 
@@ -63,11 +65,14 @@ export function PriceTickerTile({ symbol }: { symbol: string }): React.JSX.Eleme
             <div ref={overlayBRef} className="flash-overlay-b rounded-xl " />
             <div className="flex justify-between items-center mb-2">
                 <h3 className="text-sm font-semibold tracking-wider text-gray-400 font-mono">{symbol}</h3>
-                <span className="w-2 h-2 rounded-full bg-amber-500/50" />
+                <span
+                    title={connectionStatus}
+                    className={`w-2 h-2 rounded-full ${dot}`}
+                />
             </div>
 
             <p ref={textRef} className="text-2xl font-bold font-mono text-gray-100 tracking-tight">
-                <span className="text-gray-600 tracking-widest text-lg animate-pulse">CONNECTING...</span>
+                --
             </p>
         </div>
     );
