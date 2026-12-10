@@ -119,7 +119,3 @@ export class TradingStreamEngine {
     }
 }
 
-// Export a single global instance for your app container to access
-// export const streamEngine = new TradingStreamEngine({
-//     streamUrl: 'wss://://binance.com'
-// });

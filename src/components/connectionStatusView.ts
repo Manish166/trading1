@@ -1,4 +1,4 @@
-import { type ConnectionStatus } from '../core/connection';
+import type { ConnectionStatus } from '@/core/connection';
 
 interface ConnectionStatusView {
     dot: string;

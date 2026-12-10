@@ -30,8 +30,8 @@ export class AppServices {
             streamUrl: config.wsUrl,
             // The only bridge between the transport and UI state. Runtime updates
             // flow service -> store -> components; this class is not in the hot path.
-            onConnectionStateChange: (next) => {
-                useMarketStore.getState().setConnectionState(next);
+            onConnectionStateChange: (connectionState) => {
+                useMarketStore.getState().setConnectionState(connectionState);
             },
         });
 
@@ -61,5 +61,5 @@ export class AppServices {
     }
 }
 
-// Reusable short-hand export macros for clean code ergonomics
+// // Reusable short-hand export macros for clean code ergonomics
 export const getStreamEngine = () => AppServices.get().streamEngine;

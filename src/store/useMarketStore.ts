@@ -1,4 +1,4 @@
-import { type ConnectionState, type ConnectionStatus } from '../core/connection';
+import type { ConnectionState, ConnectionStatus } from '@/core/connection';
 import { createStoreFactory } from './utils'; // Points to your custom DevTools factory wrapper
 
 export interface TradeTick {
